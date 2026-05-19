@@ -46,8 +46,9 @@ TfLiteStatus InitializeLutForInt16(TfLiteContext* context,
   }
 
   if (output->type == kTfLiteInt16) {
-    TF_LITE_ENSURE(context,
-                   input->type == kTfLiteInt8 || input->type == kTfLiteInt16);
+    TF_LITE_ENSURE(context, input->type == kTfLiteInt8 ||
+                                input->type == kTfLiteUInt8 ||
+                                input->type == kTfLiteInt16);
   } else {
     TF_LITE_ENSURE_EQ(context, input->type, output->type);
   }
@@ -86,21 +87,31 @@ TfLiteStatus CalculateSoftmaxParams(TfLiteContext* context,
     return kTfLiteError;
   }
 
-  if (input->type == kTfLiteInt8 || input->type == kTfLiteInt16) {
+  if (input->type == kTfLiteInt8 || input->type == kTfLiteUInt8 ||
+      input->type == kTfLiteInt16) {
     if (input->type == kTfLiteInt16) {
       TF_LITE_ENSURE_EQ(context, input->params.zero_point, 0);
       TF_LITE_ENSURE_EQ(context, output->params.zero_point, 0);
       TF_LITE_ENSURE_NEAR(context, output->params.scale, 1.f / 32768,
                           (0.001f * 1.f / 32768));
-    } else {  // input->type == kTfLiteInt8
-      TF_LITE_ENSURE_TYPES_EQ(context, input->type, kTfLiteInt8);
+    } else if (input->type == kTfLiteInt8) {
       if (output->type == kTfLiteInt16) {
         TF_LITE_ENSURE_EQ(context, output->params.zero_point, -32768);
         TF_LITE_ENSURE_NEAR(context, output->params.scale, 1.f / 65536,
                             (0.001f * 1.f / 65536));
-      } else {  // output->type == kTfLiteint8
+      } else {  // output->type == kTfLiteInt8
         TF_LITE_ENSURE_TYPES_EQ(context, output->type, kTfLiteInt8);
         TF_LITE_ENSURE_EQ(context, output->params.zero_point, -128);
+        TF_LITE_ENSURE(context, output->params.scale == 1.f / 256);
+      }
+    } else {  // input->type == kTfLiteUInt8
+      if (output->type == kTfLiteInt16) {
+        TF_LITE_ENSURE_EQ(context, output->params.zero_point, -32768);
+        TF_LITE_ENSURE_NEAR(context, output->params.scale, 1.f / 65536,
+                            (0.001f * 1.f / 65536));
+      } else {  // output->type == kTfLiteUInt8
+        TF_LITE_ENSURE_TYPES_EQ(context, output->type, kTfLiteUInt8);
+        TF_LITE_ENSURE_EQ(context, output->params.zero_point, 0);
         TF_LITE_ENSURE(context, output->params.scale == 1.f / 256);
       }
     }
@@ -118,7 +129,7 @@ TfLiteStatus CalculateSoftmaxParams(TfLiteContext* context,
       QuantizeMultiplier(input_scale_beta_rescale, &op_data->input_multiplier,
                          &input_left_shift);
       op_data->input_left_shift = input_left_shift;
-    } else {
+    } else {  // kTfLiteInt8 or kTfLiteUInt8
       int input_left_shift;
       tflite::PreprocessSoftmaxScaling(
           static_cast<double>(params->beta),
